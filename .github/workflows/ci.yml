@@ -1,4 +1,4 @@
-name: CI
+name: CI - Quality Checks
 
 on:
   push:
@@ -7,12 +7,13 @@ on:
 
 jobs:
   quality:
-    name: Lint, type-check & build
+    name: Code Quality Validation
     runs-on: ubuntu-latest
+    
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use Node.js (from .nvmrc)
+      - name: Setup Node.js (from .nvmrc)
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -21,25 +22,37 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type-check
+      - name: Run type-check
         run: npm run type-check
+        continue-on-error: false
 
-      - name: Lint
+      - name: Run linting
         run: npm run lint
+        continue-on-error: false
 
-  # End-to-end Mac2 tests require a macOS host with Xcode and the Kept app
-  # installed, so they run only on a self-hosted runner, on demand.
+      - name: Check formatting
+        run: npm run format:check
+        continue-on-error: false
+
+      - name: Security audit
+        run: npm audit --audit-level=moderate
+        continue-on-error: true
+
+  # E2E Mac2 tests - Manual trigger for on-demand execution
   e2e-mac:
-    name: E2E (Mac2)
+    name: E2E Tests (macOS)
     if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: [self-hosted, macos]
+    timeout-minutes: 30
+    
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use Node.js (from .nvmrc)
+      - name: Setup Node.js (from .nvmrc)
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+          cache: npm
 
       - name: Install dependencies
         run: npm ci
@@ -48,10 +61,22 @@ jobs:
         run: npm run test:smoke
         env:
           TEST_ENV: ci
+          TEST_TIMEOUT: 30000
+
+      - name: Generate Allure report
+        if: always()
+        run: npm run report:generate
 
       - name: Upload Allure results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: allure-results
+          name: allure-results-macos
           path: allure-results/
+
+      - name: Upload screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-macos
+          path: screenshots/

@@ -1,0 +1,56 @@
+name: E2E Tests - Nightly (macOS)
+
+on:
+  schedule:
+    # Runs daily at 2 AM UTC (10 PM EDT / 7 PM PDT)
+    - cron: '0 2 * * *'
+  workflow_dispatch:  # Allow manual trigger
+
+jobs:
+  nightly-e2e:
+    name: Nightly E2E Test Suite
+    runs-on: [self-hosted, macos]
+    timeout-minutes: 30
+    
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js (from .nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run full E2E test suite
+        run: npm test
+        env:
+          TEST_ENV: ci
+          TEST_TIMEOUT: 30000
+
+      - name: Generate Allure report
+        if: always()
+        run: npm run report:generate
+
+      - name: Upload Allure results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-nightly
+          path: allure-results/
+
+      - name: Upload screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-nightly
+          path: screenshots/
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-nightly
+          path: logs/
