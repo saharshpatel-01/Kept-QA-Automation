@@ -2,6 +2,17 @@
 
 Cross-platform desktop automation framework for testing the Kept application using Appium Mac2 (macOS) and Windows drivers with TypeScript + WebdriverIO.
 
+---
+
+## 📖 Documentation
+
+- **[QUICKSTART.md](QUICKSTART.md)** - Get running in 5 minutes (macOS & Windows)
+- **[SETUP.md](SETUP.md)** - Complete step-by-step setup guide for all platforms
+- **[COMMANDS.md](COMMANDS.md)** - All available commands and usage
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** - Development and contribution guidelines
+
+---
+
 ## ✅ Quick Start
 
 ### Prerequisites
