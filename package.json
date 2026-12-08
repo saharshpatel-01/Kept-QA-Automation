@@ -17,6 +17,7 @@
         "e2e:tasks": "node scripts/appium-runner.mjs --spec ./test/specs/e2e/tasks.e2e.spec.ts",
         "e2e:insights": "node scripts/appium-runner.mjs --spec ./test/specs/e2e/insights.e2e.spec.ts",
         "e2e:feedback": "node scripts/appium-runner.mjs --spec ./test/specs/e2e/feedback.e2e.spec.ts",
+        "e2e:navigation": "node scripts/appium-runner.mjs --spec ./test/specs/e2e/navigation.e2e.spec.ts",
         "test:ci": "cross-env TEST_ENV=ci node scripts/appium-runner.mjs --suite smoke",
         "test:wdio": "wdio run ./wdio.conf.ts",
         "appium": "appium --base-path / --relaxed-security",
