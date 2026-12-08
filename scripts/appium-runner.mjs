@@ -8,6 +8,7 @@
  *   e.g. node scripts/appium-runner.mjs --suite smoke
  */
 import { spawn } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import http from 'node:http';
 
 const HOST = process.env.APPIUM_HOST || '127.0.0.1';
@@ -44,6 +45,14 @@ function run(cmd, args, opts = {}) {
 async function main() {
     const wdioArgs = process.argv.slice(2);
     let appium = null;
+
+    // Clear old Allure results so report shows only latest run
+    try {
+        rmSync('./allure-results', { recursive: true, force: true });
+        console.log('[runner] Cleared old allure-results for fresh report');
+    } catch {
+        // ignore if doesn't exist
+    }
 
     const alreadyUp = await ping(STATUS_URL);
     if (alreadyUp) {
