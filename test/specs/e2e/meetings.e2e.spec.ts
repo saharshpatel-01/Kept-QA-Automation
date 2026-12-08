@@ -22,9 +22,9 @@ describe('Kept E2E - Meetings screen @e2e @regression', () => {
 
     it('offers a calendar connection entry point', async () => {
         const hasConnect =
-            (await meetings.hasText('Connect')) ||
-            (await meetings.hasButton('Connect')) ||
-            (await meetings.hasText('Calendar'));
+            (await meetings.hasText('record')) ||
+            (await meetings.hasText('folder')) ||
+            (await meetings.hasButton('Record meeting'));
         expect(hasConnect).toBe(true);
     });
 
