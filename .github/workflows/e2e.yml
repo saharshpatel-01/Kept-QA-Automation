@@ -3,129 +3,134 @@ name: E2E - Kept Dev (GitHub-hosted, Mac + Windows)
 # Free on public repos: standard hosted runners have unlimited minutes.
 # Deliberately NO pull_request trigger: this repo is public and E2E needs secrets.
 on:
-  schedule:
-    - cron: '0 2 * * *'
-  workflow_dispatch:
-    inputs:
-      platform:
-        description: Platform to run
-        type: choice
-        options: [both, mac, windows]
-        default: both
-      suite:
-        description: 'wdio suite (smoke, e2e, macos, windows) - ignored if spec is set'
-        default: smoke
-      spec:
-        description: 'Optional single spec, e.g. ./test/specs/e2e/settings.e2e.spec.ts'
-        default: ''
+    schedule:
+        - cron: '0 2 * * *'
+    workflow_dispatch:
+        inputs:
+            platform:
+                description: Platform to run
+                type: choice
+                options: [both, mac, windows]
+                default: both
+            suite:
+                description: 'wdio suite (smoke, e2e, macos, windows) - ignored if spec is set'
+                default: smoke
+            spec:
+                description: 'Optional single spec, e.g. ./test/specs/e2e/settings.e2e.spec.ts'
+                default: ''
 
 concurrency:
-  group: e2e-${{ github.ref }}
-  cancel-in-progress: false
+    group: e2e-${{ github.ref }}
+    cancel-in-progress: false
 
 permissions:
-  contents: read
+    contents: read
 
 jobs:
-  e2e:
-    name: E2E (${{ matrix.name }})
-    if: >-
-      github.event_name == 'schedule' ||
-      inputs.platform == 'both' ||
-      inputs.platform == matrix.platform
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS
-            platform: mac
-            os: macos-latest
-            shell: bash
-            suite: macos
-          - name: Windows
-            platform: windows
-            os: windows-latest
-            shell: pwsh
-            suite: windows
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
-    env:
-      TEST_PLATFORM: ${{ matrix.platform }}
-      TEST_ENV: ci
-      BUG_MODE: ${{ vars.BUG_MODE || 'review' }}
-      KEPT_BUILD: ${{ vars.KEPT_BUILD }}
-      MAC_BUNDLE_ID: ${{ vars.MAC_BUNDLE_ID || 'com.aithinkers.ait-scribe' }}
-      MAC_APP_PATH: ${{ vars.MAC_APP_PATH || '/Applications/Kept.app' }}
-      WINDOWS_APP_PATH: ${{ vars.KEPT_WIN_APP_PATH }}
-      KEPT_ACCOUNT_NAME: ${{ secrets.KEPT_ACCOUNT_NAME }}
-      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
-      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
-      JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
-      JIRA_PROJECT_KEY: ${{ vars.JIRA_PROJECT_KEY || 'KEPT' }}
-      ZEPHYR_API_TOKEN: ${{ secrets.ZEPHYR_API_TOKEN }}
-      ZEPHYR_PROJECT_KEY: ${{ vars.ZEPHYR_PROJECT_KEY || 'KEPT' }}
-      ZEPHYR_RECORD: ${{ vars.ZEPHYR_RECORD || 'false' }}
-    steps:
-      - uses: actions/checkout@v4
+    # `matrix` is not available in a job-level `if`, so pick the platforms here
+    # and feed the result to the e2e job as its matrix.
+    plan:
+        name: Pick platforms
+        runs-on: ubuntu-latest
+        outputs:
+            matrix: ${{ steps.pick.outputs.matrix }}
+        steps:
+            - id: pick
+              env:
+                  PLATFORM: ${{ inputs.platform || 'both' }}
+              run: |
+                  all='[{"name":"macOS","platform":"mac","os":"macos-latest","shell":"bash","suite":"macos"},{"name":"Windows","platform":"windows","os":"windows-latest","shell":"pwsh","suite":"windows"}]'
+                  if [ "$PLATFORM" = "both" ]; then
+                    echo "matrix={\"include\":$all}" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "matrix={\"include\":$(echo "$all" | jq -c --arg p "$PLATFORM" '[.[] | select(.platform == $p)]')}" >> "$GITHUB_OUTPUT"
+                  fi
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - run: npm ci
-
-      - name: Install Appium + driver (macOS)
-        if: matrix.platform == 'mac'
-        run: |
-          npm i -g appium
-          appium driver install mac2
-
-      - name: Install Appium + driver (Windows)
-        if: matrix.platform == 'windows'
-        run: |
-          npm i -g appium
-          appium driver install --source=npm appium-novawindows-driver
-
-      - name: Install Kept Dev + allow automation (macOS)
-        if: matrix.platform == 'mac'
+    e2e:
+        name: E2E (${{ matrix.name }})
+        needs: plan
+        strategy:
+            fail-fast: false
+            matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 90
+        defaults:
+            run:
+                shell: ${{ matrix.shell }}
         env:
-          KEPT_MAC_INSTALLER_URL: ${{ secrets.KEPT_MAC_INSTALLER_URL }}
-        run: ./scripts/ci/setup-macos.sh
+            TEST_PLATFORM: ${{ matrix.platform }}
+            TEST_ENV: ci
+            BUG_MODE: ${{ vars.BUG_MODE || 'review' }}
+            KEPT_BUILD: ${{ vars.KEPT_BUILD }}
+            MAC_BUNDLE_ID: ${{ vars.MAC_BUNDLE_ID || 'com.aithinkers.ait-scribe' }}
+            MAC_APP_PATH: ${{ vars.MAC_APP_PATH || '/Applications/Kept.app' }}
+            WINDOWS_APP_PATH: ${{ vars.KEPT_WIN_APP_PATH }}
+            KEPT_ACCOUNT_NAME: ${{ secrets.KEPT_ACCOUNT_NAME }}
+            JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+            JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+            JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+            JIRA_PROJECT_KEY: ${{ vars.JIRA_PROJECT_KEY || 'KEPT' }}
+            ZEPHYR_API_TOKEN: ${{ secrets.ZEPHYR_API_TOKEN }}
+            ZEPHYR_PROJECT_KEY: ${{ vars.ZEPHYR_PROJECT_KEY || 'KEPT' }}
+            ZEPHYR_RECORD: ${{ vars.ZEPHYR_RECORD || 'false' }}
+        steps:
+            - uses: actions/checkout@v4
 
-      - name: Install Kept Dev (Windows)
-        if: matrix.platform == 'windows'
-        env:
-          KEPT_WIN_INSTALLER_URL: ${{ secrets.KEPT_WIN_INSTALLER_URL }}
-          KEPT_WIN_INSTALL_ARGS: ${{ vars.KEPT_WIN_INSTALL_ARGS }}
-        run: ./scripts/ci/setup-windows.ps1
+            - uses: actions/setup-node@v4
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
 
-      - name: Run tests
-        env:
-          SPEC: ${{ inputs.spec }}
-          SUITE: ${{ inputs.suite }}
-        run: |
-          if [ -n "$SPEC" ]; then node scripts/appium-runner.mjs --spec "$SPEC"
-          else node scripts/appium-runner.mjs --suite "${SUITE:-${{ matrix.suite }}}"; fi
-        shell: bash
+            - run: npm ci
 
-      - name: Generate Allure report
-        if: always()
-        run: npm run report:generate
+            - name: Install Appium + driver (macOS)
+              if: matrix.platform == 'mac'
+              run: |
+                  npm i -g appium
+                  appium driver install mac2
 
-      - name: Upload results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-${{ matrix.platform }}
-          path: |
-            allure-results/
-            allure-report/
-            screenshots/
-            logs/
-            bug-drafts/
-          if-no-files-found: ignore
-          retention-days: 14
+            - name: Install Appium + driver (Windows)
+              if: matrix.platform == 'windows'
+              run: |
+                  npm i -g appium
+                  appium driver install --source=npm appium-novawindows-driver
+
+            - name: Install Kept Dev + allow automation (macOS)
+              if: matrix.platform == 'mac'
+              env:
+                  KEPT_MAC_INSTALLER_URL: ${{ secrets.KEPT_MAC_INSTALLER_URL }}
+              run: ./scripts/ci/setup-macos.sh
+
+            - name: Install Kept Dev (Windows)
+              if: matrix.platform == 'windows'
+              env:
+                  KEPT_WIN_INSTALLER_URL: ${{ secrets.KEPT_WIN_INSTALLER_URL }}
+                  KEPT_WIN_INSTALL_ARGS: ${{ vars.KEPT_WIN_INSTALL_ARGS }}
+              run: ./scripts/ci/setup-windows.ps1
+
+            - name: Run tests
+              env:
+                  SPEC: ${{ inputs.spec }}
+                  SUITE: ${{ inputs.suite }}
+              run: |
+                  if [ -n "$SPEC" ]; then node scripts/appium-runner.mjs --spec "$SPEC"
+                  else node scripts/appium-runner.mjs --suite "${SUITE:-${{ matrix.suite }}}"; fi
+              shell: bash
+
+            - name: Generate Allure report
+              if: always()
+              run: npm run report:generate
+
+            - name: Upload results
+              if: always()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: e2e-${{ matrix.platform }}
+                  path: |
+                      allure-results/
+                      allure-report/
+                      screenshots/
+                      logs/
+                      bug-drafts/
+                  if-no-files-found: ignore
+                  retention-days: 14
