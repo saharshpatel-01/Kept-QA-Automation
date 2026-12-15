@@ -10,7 +10,15 @@ WORK="$(mktemp -d)"
 
 echo "::group::Install Kept Dev"
 curl -fsSL --retry 3 -o "$WORK/installer" "$KEPT_MAC_INSTALLER_URL"
-case "$(file -b "$WORK/installer")" in
+KIND="$(file -b "$WORK/installer")"
+echo "Downloaded $(wc -c < "$WORK/installer" | tr -d ' ') bytes, type: $KIND"
+case "$KIND" in
+  *HTML*|*"ASCII text"*|*JSON*|*"XML"*)
+    echo "::error::KEPT_MAC_INSTALLER_URL returned a web page, not an installer. Use a direct download link to a .dmg/.zip/.pkg (not a share/login page, and not an expired signed URL)."
+    head -c 300 "$WORK/installer" | tr -cd '[:print:]\n' | sed 's/^/  | /'
+    exit 1 ;;
+esac
+case "$KIND" in
   *"Zip archive"*)
     ditto -x -k "$WORK/installer" "$WORK/unz"
     APP_SRC="$(find "$WORK/unz" -maxdepth 2 -name '*.app' | head -1)"
