@@ -30,6 +30,14 @@ export const Screen = {
 
 export type ScreenName = (typeof Screen)[keyof typeof Screen];
 
+/** First line of the failure plus osascript's stderr (e.g. "not allowed assistive access"). */
+function describeExecError(error: unknown): string {
+    if (!(error instanceof Error)) return String(error);
+    const stderr = String((error as { stderr?: unknown }).stderr ?? '').trim();
+    const head = error.message.split('\n')[0];
+    return stderr ? `${head} | stderr: ${stderr}` : head;
+}
+
 function osascript(script: string, timeoutMs = 15000): string {
     try {
         const out = execFileSync('osascript', ['-e', script], {
@@ -39,8 +47,7 @@ function osascript(script: string, timeoutMs = 15000): string {
         });
         return out.trim();
     } catch (error) {
-        const message = error instanceof Error ? error.message.split('\n')[0] : String(error);
-        throw new Error(`osascript failed: ${message}`);
+        throw new Error(`osascript failed: ${describeExecError(error)}`);
     }
 }
 
@@ -57,8 +64,7 @@ function osascriptLines(lines: string[], timeoutMs = 30000): string {
             stdio: ['ignore', 'pipe', 'pipe']
         }).trim();
     } catch (error) {
-        const message = error instanceof Error ? error.message.split('\n')[0] : String(error);
-        throw new Error(`osascript failed: ${message}`);
+        throw new Error(`osascript failed: ${describeExecError(error)}`);
     }
 }
 
