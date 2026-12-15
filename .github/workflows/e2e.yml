@@ -62,7 +62,7 @@ jobs:
             TEST_ENV: ci
             BUG_MODE: ${{ vars.BUG_MODE || 'review' }}
             KEPT_BUILD: ${{ vars.KEPT_BUILD }}
-            MAC_BUNDLE_ID: ${{ vars.MAC_BUNDLE_ID || 'com.aithinkers.ait-scribe' }}
+            MAC_BUNDLE_ID: ${{ vars.MAC_BUNDLE_ID || 'com.aithinkers.ait-scribe.dev' }}
             MAC_APP_PATH: ${{ vars.MAC_APP_PATH || '/Applications/Kept.app' }}
             WINDOWS_APP_PATH: ${{ vars.KEPT_WIN_APP_PATH }}
             KEPT_ACCOUNT_NAME: ${{ secrets.KEPT_ACCOUNT_NAME }}

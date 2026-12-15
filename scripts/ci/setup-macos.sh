@@ -32,6 +32,12 @@ case "$KIND" in
     hdiutil detach "$MNT" -quiet ;;
 esac
 xattr -dr com.apple.quarantine "$APP_PATH" || true
+GOT_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Contents/Info.plist" 2>/dev/null || true)"
+echo "Installed bundle id: ${GOT_ID:-unknown} (tests expect: ${MAC_BUNDLE_ID:-unset})"
+if [ -n "${MAC_BUNDLE_ID:-}" ] && [ -n "$GOT_ID" ] && [ "$GOT_ID" != "$MAC_BUNDLE_ID" ]; then
+  echo "::error::Installed app bundle id ($GOT_ID) does not match MAC_BUNDLE_ID ($MAC_BUNDLE_ID). Set the MAC_BUNDLE_ID repo variable."
+  exit 1
+fi
 test -d "$APP_PATH" || { echo "Kept app not found at $APP_PATH after install"; exit 1; }
 echo "::endgroup::"
 
