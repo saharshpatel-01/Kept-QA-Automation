@@ -32,6 +32,10 @@ case "$KIND" in
     hdiutil detach "$MNT" -quiet ;;
 esac
 xattr -dr com.apple.quarantine "$APP_PATH" || true
+# Register with LaunchServices so XCUITest can resolve the app by bundle id.
+LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+"$LSREG" -f -R -trusted "$APP_PATH" || true
+echo "LaunchServices lookup: $(mdfind "kMDItemCFBundleIdentifier == '${MAC_BUNDLE_ID:-}'" | head -1)"
 GOT_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Contents/Info.plist" 2>/dev/null || true)"
 echo "Installed bundle id: ${GOT_ID:-unknown} (tests expect: ${MAC_BUNDLE_ID:-unset})"
 if [ -n "${MAC_BUNDLE_ID:-}" ] && [ -n "$GOT_ID" ] && [ "$GOT_ID" != "$MAC_BUNDLE_ID" ]; then
