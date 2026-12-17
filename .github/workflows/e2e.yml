@@ -15,6 +15,11 @@ on:
             suite:
                 description: 'wdio suite (smoke, e2e, macos, windows) - ignored if spec is set'
                 default: smoke
+            runner:
+                description: 'hosted = GitHub macOS/Windows VMs; self-hosted = your own Mac (already signed in to Kept Dev, mac only)'
+                type: choice
+                options: [hosted, self-hosted]
+                default: hosted
             spec:
                 description: 'Optional single spec, e.g. ./test/specs/e2e/settings.e2e.spec.ts'
                 default: ''
@@ -37,7 +42,7 @@ jobs:
         steps:
             - id: pick
               env:
-                  PLATFORM: ${{ inputs.platform || 'both' }}
+                  PLATFORM: ${{ inputs.runner == 'self-hosted' && 'mac' || inputs.platform || 'both' }}
               run: |
                   all='[{"name":"macOS","platform":"mac","os":"macos-latest","shell":"bash","suite":"macos"},{"name":"Windows","platform":"windows","os":"windows-latest","shell":"pwsh","suite":"windows"}]'
                   if [ "$PLATFORM" = "both" ]; then
@@ -52,7 +57,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-        runs-on: ${{ matrix.os }}
+        runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","macOS"]') || matrix.os }}
         timeout-minutes: 90
         defaults:
             run:
@@ -63,7 +68,7 @@ jobs:
             BUG_MODE: ${{ vars.BUG_MODE || 'review' }}
             KEPT_BUILD: ${{ vars.KEPT_BUILD }}
             MAC_BUNDLE_ID: ${{ vars.MAC_BUNDLE_ID || 'com.aithinkers.ait-scribe.dev' }}
-            MAC_APP_PATH: ${{ vars.MAC_APP_PATH || '/Applications/Kept.app' }}
+            MAC_APP_PATH: ${{ vars.MAC_APP_PATH || (inputs.runner == 'self-hosted' && '/Applications/Kept Dev.app' || '/Applications/Kept.app') }}
             WINDOWS_APP_PATH: ${{ vars.KEPT_WIN_APP_PATH }}
             KEPT_ACCOUNT_NAME: ${{ secrets.KEPT_ACCOUNT_NAME }}
             JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
@@ -84,7 +89,7 @@ jobs:
             - run: npm ci
 
             - name: Install Appium + driver (macOS)
-              if: matrix.platform == 'mac'
+              if: matrix.platform == 'mac' && inputs.runner != 'self-hosted'
               run: |
                   npm i -g appium
                   appium driver install mac2
@@ -95,8 +100,9 @@ jobs:
                   npm i -g appium@3
                   appium driver install --source=npm appium-novawindows-driver
 
+            # Self-hosted Mac: Appium, mac2 and a signed-in Kept Dev are already installed; skip.
             - name: Install Kept Dev + allow automation (macOS)
-              if: matrix.platform == 'mac'
+              if: matrix.platform == 'mac' && inputs.runner != 'self-hosted'
               env:
                   KEPT_MAC_INSTALLER_URL: ${{ secrets.KEPT_MAC_INSTALLER_URL }}
               run: ./scripts/ci/setup-macos.sh
