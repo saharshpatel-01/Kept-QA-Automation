@@ -14,7 +14,7 @@ if ($isMsi) {
   $a = if ($env:KEPT_WIN_INSTALL_ARGS) { $env:KEPT_WIN_INSTALL_ARGS } else { '/qn /norestart' }
   $p = Start-Process msiexec.exe -ArgumentList "/i `"$file`" $a" -PassThru
 } else {
-  $a = if ($env:KEPT_WIN_INSTALL_ARGS) { $env:KEPT_WIN_INSTALL_ARGS } else { '/S' }
+  $a = if ($env:KEPT_WIN_INSTALL_ARGS) { $env:KEPT_WIN_INSTALL_ARGS } else { "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOCANCEL /DIR=`"$(Split-Path $env:WINDOWS_APP_PATH)`"" }  # Inno Setup (Kept's installer); NSIS would be /S
   $p = Start-Process $file -ArgumentList $a -PassThru
 }
 # Don't use -Wait: it also waits for child processes (e.g. an installer that launches the app) and can hang forever.

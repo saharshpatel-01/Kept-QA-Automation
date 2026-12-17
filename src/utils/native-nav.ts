@@ -15,7 +15,13 @@ import { logger } from './logger';
  * their `description`/`title` are empty on this build.
  */
 
-const PROCESS = 'Kept';
+// Target by bundle id: prod (Kept.app) and Kept Dev share the executable name "Kept",
+// so name-based targeting can hit the production app. Defaults to Kept Dev.
+const BUNDLE_ID = process.env.MAC_BUNDLE_ID || 'com.aithinkers.ait-scribe.dev';
+const APP = `application id "${BUNDLE_ID}"`;
+// Kept can show an unnamed AXSystemDialog window in front of the main window; always target the main one.
+const WIN = '(first window whose subrole is "AXStandardWindow")';
+const PROC = `(first process whose bundle identifier is "${BUNDLE_ID}")`;
 
 /** Sidebar / top-bar destinations addressable by their AX `help` attribute. */
 export const Screen = {
@@ -75,7 +81,7 @@ function escapeForAppleScript(text: string): string {
 
 /** Bring the Kept window to the front so AX actions target the right process. */
 export function activateKept(): void {
-    osascript(`tell application "${PROCESS}" to activate`);
+    osascript(`tell ${APP} to activate`);
 }
 
 /**
@@ -84,8 +90,8 @@ export function activateKept(): void {
  */
 export function clickByHelp(helpLabel: string, retries = 3): void {
     const script =
-        `tell application "System Events" to tell process "${PROCESS}" ` +
-        `to click (first button of group 1 of front window whose help is "${helpLabel}")`;
+        `tell application "System Events" to tell ${PROC} ` +
+        `to click (first button of group 1 of ${WIN} whose help is "${helpLabel}")`;
 
     let lastError: unknown;
     for (let attempt = 1; attempt <= retries; attempt++) {
@@ -123,8 +129,8 @@ export function navigateTo(screen: ScreenName): void {
  */
 export function getSidebarHelpLabels(): string[] {
     const script =
-        `tell application "System Events" to tell process "${PROCESS}" ` +
-        `to get help of every button of group 1 of front window`;
+        `tell application "System Events" to tell ${PROC} ` +
+        `to get help of every button of group 1 of ${WIN}`;
     try {
         const raw = osascript(script);
         return raw
@@ -143,11 +149,11 @@ export function getSidebarHelpLabels(): string[] {
  */
 export function ensureKeptWindow(retries = 25): boolean {
     const lines = [
-        `tell application "${PROCESS}" to reopen`,
+        `tell ${APP} to reopen`,
         'delay 0.3',
-        `tell application "${PROCESS}" to activate`,
+        `tell ${APP} to activate`,
         'delay 0.4',
-        `tell application "System Events" to tell process "${PROCESS}"`,
+        `tell application "System Events" to tell ${PROC}`,
         `  repeat ${retries} times`,
         '    if (count of windows) > 0 then return "OK"',
         '    delay 0.3',
@@ -174,11 +180,11 @@ export type SendResult = 'SENT' | 'NO_WINDOW' | 'NO_TA' | 'NO_SEND' | 'SEND_DISA
  */
 function sendChatMessageOnce(message: string): SendResult {
     const lines = [
-        `tell application "${PROCESS}" to reopen`,
+        `tell ${APP} to reopen`,
         'delay 0.3',
-        `tell application "${PROCESS}" to activate`,
+        `tell ${APP} to activate`,
         'delay 0.4',
-        `tell application "System Events" to tell process "${PROCESS}"`,
+        `tell application "System Events" to tell ${PROC}`,
         '  set ok to false',
         '  repeat 25 times',
         '    if (count of windows) > 0 then',
@@ -188,7 +194,7 @@ function sendChatMessageOnce(message: string): SendResult {
         '    delay 0.3',
         '  end repeat',
         '  if not ok then return "NO_WINDOW"',
-        '  set theWin to front window',
+        `  set theWin to ${WIN}`,
         '  set q to {theWin}',
         '  set ta to missing value',
         '  repeat while (count of q) > 0 and ta is missing value',
@@ -267,11 +273,11 @@ export type SearchResult = 'SEARCHED' | 'NO_WINDOW' | 'NO_FIELD';
  */
 export function searchConversations(query: string): SearchResult {
     const lines = [
-        `tell application "${PROCESS}" to reopen`,
+        `tell ${APP} to reopen`,
         'delay 0.3',
-        `tell application "${PROCESS}" to activate`,
+        `tell ${APP} to activate`,
         'delay 0.4',
-        `tell application "System Events" to tell process "${PROCESS}"`,
+        `tell application "System Events" to tell ${PROC}`,
         '  set ok to false',
         '  repeat 25 times',
         '    if (count of windows) > 0 then',
@@ -281,7 +287,7 @@ export function searchConversations(query: string): SearchResult {
         '    delay 0.3',
         '  end repeat',
         '  if not ok then return "NO_WINDOW"',
-        '  set theWin to front window',
+        `  set theWin to ${WIN}`,
         '  set q to {theWin}',
         '  set tf to missing value',
         '  repeat while (count of q) > 0 and tf is missing value',
@@ -304,4 +310,100 @@ export function searchConversations(query: string): SearchResult {
     const result = (osascriptLines(lines) as SearchResult) ?? 'NO_WINDOW';
     logger.info(`[native-nav] searchConversations -> ${result}`);
     return result;
+}
+
+/* ------------------------------------------------------------------ */
+/* Meeting recording flow (Meetings > Record meeting > bubble)        */
+/* ------------------------------------------------------------------ */
+
+const MAIN_WIN = WIN;
+const SHEET = `sheet 1 of ${MAIN_WIN}`;
+const TITLE_FIELD = `text field 1 of group 1 of scroll area 1 of group 1 of ${SHEET}`;
+
+function sysEvents(body: string, timeoutMs = 20000): string {
+    return osascriptLines(
+        [`tell application "System Events" to tell ${PROC}`, body, 'end tell'],
+        timeoutMs
+    );
+}
+
+/** Click "Record meeting" on the Meetings screen (opens the New meeting dialog). */
+export function clickRecordMeeting(): void {
+    clickByHelp('Set up and record a new meeting');
+}
+
+/** Static texts shown in the New meeting dialog (empty when it is closed). */
+export function getNewMeetingDialogTexts(): string[] {
+    try {
+        return sysEvents(`get value of every static text of group 1 of ${SHEET}`).split(', ');
+    } catch {
+        return [];
+    }
+}
+
+/** Type a title into the New meeting dialog and return what the field now holds. */
+export function setNewMeetingTitle(title: string): string {
+    return sysEvents(
+        `set value of ${TITLE_FIELD} to "${escapeForAppleScript(title)}"\nreturn value of ${TITLE_FIELD}`
+    );
+}
+
+/** Press "Start recording" (second button of the dialog; the first is Cancel). */
+export function clickStartRecording(): void {
+    sysEvents(`click button 2 of group 1 of ${SHEET}`);
+}
+
+/** Static texts of the main Kept window (used to read the recording view). */
+export function getMainWindowTexts(): string[] {
+    try {
+        return sysEvents(`get value of every static text of group 1 of ${MAIN_WIN}`).split(', ');
+    } catch {
+        return [];
+    }
+}
+
+/** Run `body` against the first non-main (AXSystemDialog) window that accepts it. */
+function onOverlayWindow(body: (win: string) => string): string {
+    let lastError: unknown;
+    for (const win of ['window 1', 'window 2', 'window 3']) {
+        try {
+            const out = sysEvents(body(win));
+            if (out !== '') return out;
+        } catch (error) {
+            lastError = error;
+        }
+    }
+    throw new Error(
+        `No overlay window matched: ${lastError instanceof Error ? lastError.message : 'empty result'}`
+    );
+}
+
+/** The bubble (live card) tab buttons are the unlabeled buttons: Live, Ask, Note. */
+export const BubbleTab = { Live: 1, Ask: 2, Note: 3 } as const;
+
+const BUBBLE_TABS = (win: string) => `group 1 of group 1 of group 1 of ${win}`;
+
+/** Click a bubble tab (Live / Ask / Note). */
+export function clickBubbleTab(tab: (typeof BubbleTab)[keyof typeof BubbleTab]): void {
+    onOverlayWindow(win => `click button ${tab} of ${BUBBLE_TABS(win)}\nreturn "OK"`);
+}
+
+/** Number of tab buttons in the bubble (3 when the live card is open). */
+export function getBubbleTabCount(): number {
+    return Number(onOverlayWindow(win => `return count of buttons of ${BUBBLE_TABS(win)}`));
+}
+
+/** Visible text inside the bubble (changes with the selected tab). */
+export function getBubbleTexts(): string[] {
+    return onOverlayWindow(
+        win => `get value of every static text of group 1 of group 1 of ${win}`
+    ).split(', ');
+}
+
+/** Press "Stop and save" on the recording pill. */
+export function clickStopRecording(): void {
+    onOverlayWindow(
+        win =>
+            `click (first button of group 1 of group 1 of ${win} whose help is "Stop and save")\nreturn "OK"`
+    );
 }

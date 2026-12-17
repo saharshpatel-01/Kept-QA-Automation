@@ -9,7 +9,7 @@ const driver = await remote({
     capabilities: {
         platformName: 'mac',
         'appium:automationName': 'Mac2',
-        'appium:bundleId': 'com.aithinkers.ait-scribe'
+        'appium:bundleId': 'com.aithinkers.ait-scribe.dev'
     }
 });
 
