@@ -12,10 +12,17 @@ Invoke-WebRequest -Uri $env:KEPT_WIN_INSTALLER_URL -OutFile $file -MaximumRetryC
 
 if ($isMsi) {
   $a = if ($env:KEPT_WIN_INSTALL_ARGS) { $env:KEPT_WIN_INSTALL_ARGS } else { '/qn /norestart' }
-  $p = Start-Process msiexec.exe -ArgumentList "/i `"$file`" $a" -Wait -PassThru
+  $p = Start-Process msiexec.exe -ArgumentList "/i `"$file`" $a" -PassThru
 } else {
   $a = if ($env:KEPT_WIN_INSTALL_ARGS) { $env:KEPT_WIN_INSTALL_ARGS } else { '/S' }
-  $p = Start-Process $file -ArgumentList $a -Wait -PassThru
+  $p = Start-Process $file -ArgumentList $a -PassThru
+}
+# Don't use -Wait: it also waits for child processes (e.g. an installer that launches the app) and can hang forever.
+if (-not $p.WaitForExit(300000)) {
+  Write-Host "Installer still running after 5 min. Running processes:"
+  Get-Process | Where-Object { $_.MainWindowTitle } | Format-Table Id, ProcessName, MainWindowTitle | Out-String | Write-Host
+  Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+  throw "Installer timed out (args: $a). It is probably showing a GUI or waiting on input - set the KEPT_WIN_INSTALL_ARGS variable to the correct silent switches."
 }
 if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
 if (-not (Test-Path $env:WINDOWS_APP_PATH)) { throw "Kept not found at $env:WINDOWS_APP_PATH after install" }

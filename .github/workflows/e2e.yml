@@ -92,7 +92,7 @@ jobs:
             - name: Install Appium + driver (Windows)
               if: matrix.platform == 'windows'
               run: |
-                  npm i -g appium
+                  npm i -g appium@3
                   appium driver install --source=npm appium-novawindows-driver
 
             - name: Install Kept Dev + allow automation (macOS)
@@ -102,6 +102,7 @@ jobs:
               run: ./scripts/ci/setup-macos.sh
 
             - name: Install Kept Dev (Windows)
+              timeout-minutes: 10
               if: matrix.platform == 'windows'
               env:
                   KEPT_WIN_INSTALLER_URL: ${{ secrets.KEPT_WIN_INSTALLER_URL }}
