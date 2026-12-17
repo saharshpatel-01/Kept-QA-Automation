@@ -24,7 +24,7 @@ export const appiumConfig: AppiumConfig = {
 
 export const platformConfig: PlatformConfig = {
     mac: {
-        bundleId: process.env.MAC_BUNDLE_ID || 'com.aithinkers.ait-scribe',
+        bundleId: process.env.MAC_BUNDLE_ID || 'com.aithinkers.ait-scribe.dev',
         appPath: process.env.MAC_APP_PATH,
         automationName: 'Mac2'
     },
